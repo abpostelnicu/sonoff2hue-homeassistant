@@ -125,18 +125,18 @@ async def test_each_press_gives_the_logbook_press_and_last_action_and_nothing_el
     await press(lan, freezer, 3)
 
     each_press = [
-        together((PRESS, "press"), (CEILING, "on")),
+        together((PRESS, "single_press"), (CEILING, "on")),
         together((LAST_ACTION, "turned_on")),
-        together((PRESS, "press"), (CEILING, "off")),
+        together((PRESS, "single_press"), (CEILING, "off")),
         together((LAST_ACTION, "turned_off")),
     ]
     assert moments(await logbook.everything(since)) == each_press
     assert moments(await logbook.everything(started)) == [together((ONLINE, "on")), *each_press]
     device = switch_device(hass, config_entry)
     assert changes(await logbook.device_page(since, device.id)) == [
-        (PRESS, "press"),
+        (PRESS, "single_press"),
         (LAST_ACTION, "turned_on"),
-        (PRESS, "press"),
+        (PRESS, "single_press"),
         (LAST_ACTION, "turned_off"),
     ]
     # The bus events were fired, and named the switch's device; the presses toggled the light.
@@ -172,16 +172,16 @@ async def test_last_action_shows_only_when_its_state_changes(
 
     assert lights.turned() == [("turn_on", CEILING), ("turn_off", CEILING)]
     assert moments(await logbook.everything(since)) == [
-        together((PRESS, "press")),
+        together((PRESS, "single_press")),
         together((LAST_ACTION, "failed")),
-        together((PRESS, "press")),
-        together((PRESS, "press"), (PRESS, "press"), (CEILING, "on"), (CEILING, "off")),
+        together((PRESS, "single_press")),
+        together((PRESS, "single_press"), (PRESS, "single_press"), (CEILING, "on"), (CEILING, "off")),
         together((LAST_ACTION, "turned_off")),
     ]
     assert moments(await logbook.device_page(since, switch_device(hass, config_entry).id)) == [
-        together((PRESS, "press")),
+        together((PRESS, "single_press")),
         together((LAST_ACTION, "failed")),
-        together((PRESS, "press")),
-        together((PRESS, "press"), (PRESS, "press")),
+        together((PRESS, "single_press")),
+        together((PRESS, "single_press"), (PRESS, "single_press")),
         together((LAST_ACTION, "turned_off")),
     ]

@@ -968,7 +968,7 @@ class EndToEnd:
         expected: dict[str, object] = {
             "status": "running",
             "last_action": ACTION_TURNED_ON if turned_on else ACTION_TURNED_OFF,
-            "press": ("press", seq),
+            "press": ("single_press", seq),
         }
         shown: dict[str, object] = dict.fromkeys(expected)
         with contextlib.suppress(TimeoutError):

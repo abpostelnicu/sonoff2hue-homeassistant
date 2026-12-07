@@ -54,6 +54,9 @@ DESK_ENTITIES = {
 }
 """The entities of the switch "Desk", by entity id: their unique ids."""
 STANDARD_ATTRIBUTES = {"device_class", "event_type", "event_types", "friendly_name", "options", "unit_of_measurement"}
+OLD_PRESS_TEXT = f"component.{DOMAIN}.entity.event.press.state_attributes.event_type.state.press"
+"""The text of Press's own event type before decision 41, for the event from before the update that Press restores,
+and the logbook's older entries."""
 """The attributes that Home Assistant names itself."""
 
 
@@ -449,7 +452,8 @@ async def test_every_entity_has_its_texts_in_translations_and_its_icons(
     hass: HomeAssistant, lan: Lan, lights: Lights
 ) -> None:
     """Its name, the names of its states and of its attributes, and nothing more, are in ``translations/en.json``; the
-    icons in ``icons.json`` are for the entities and the states that they have."""
+    icons in ``icons.json`` are for the entities and the states that they have. An event type that Home Assistant has a
+    text for, such as ``single_press``, has Home Assistant's, in the user's language (decision 41)."""
     lights.add("ceiling")
     config_entry = entry(switch())
     await start(hass, config_entry)
@@ -458,6 +462,7 @@ async def test_every_entity_has_its_texts_in_translations_and_its_icons(
     lan.broadcast(2)
     await settle()
     texts = await async_get_translations(hass, "en", "entity", [DOMAIN])
+    standard_texts = await async_get_translations(hass, "en", "entity_component", ["event"])
     icons = json.loads((Path(entity.__file__).parent / "icons.json").read_text(encoding="utf-8"))["entity"]
 
     wanted = set()
@@ -470,9 +475,12 @@ async def test_every_entity_has_its_texts_in_translations_and_its_icons(
         states[domain, key] = {"on", "off"} if domain == "binary_sensor" else set(state.attributes.get("options", ()))
         wanted.add(f"{prefix}.name")
         wanted.update(f"{prefix}.state.{option}" for option in state.attributes.get("options", ()))
+        device_class = state.attributes.get("device_class")
         wanted.update(
             f"{prefix}.state_attributes.event_type.state.{event_type}"
             for event_type in state.attributes.get("event_types", ())
+            if f"component.event.entity_component.{device_class}.state_attributes.event_type.state.{event_type}"
+            not in standard_texts
         )
         if domain == "binary_sensor":
             wanted.update({f"{prefix}.state.on", f"{prefix}.state.off"})
@@ -484,7 +492,7 @@ async def test_every_entity_has_its_texts_in_translations_and_its_icons(
             if attribute not in STANDARD_ATTRIBUTES
         )
 
-    assert set(texts) == wanted
+    assert set(texts) == wanted | {OLD_PRESS_TEXT}
     for domain, by_key in icons.items():
         for key, icon in by_key.items():
             assert (domain, key) in states, f"an icon for no entity: {domain}.{key}"
