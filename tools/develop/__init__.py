@@ -1,11 +1,11 @@
 """The configuration folder of the Home Assistant that ``scripts/develop`` runs for development, without hardware.
 
 ``python -m tools.develop <folder>`` creates it: ``configuration.yaml`` from this package, once, and Home Assistant's
-HTTP settings in ``.storage/http``, with its server on 127.0.0.1 only. Home Assistant 2026.11 keeps those settings in
-that store and nowhere else: it moves an ``http:`` section of ``configuration.yaml`` there once, as a trial that it
-reverts after five minutes, restarting, unless it is confirmed in its UI, and it raises a repair for as long as the
-section stays. So the store is written before Home Assistant first starts, with the http integration's own schema and
-its defaults for every other setting, as the store it would write itself.
+HTTP settings in ``.storage/http``, with its server on 127.0.0.1 only. Since 2026.11, Home Assistant keeps those
+settings in that store and nowhere else: it moves an ``http:`` section of ``configuration.yaml`` there once, as a
+trial that it reverts after five minutes, restarting, unless it is confirmed in its UI, and it raises a repair for as
+long as the section stays. So the store is written before Home Assistant first starts, with the http integration's own
+schema and its defaults for every other setting, as the store it would write itself.
 """
 
 from datetime import UTC, datetime

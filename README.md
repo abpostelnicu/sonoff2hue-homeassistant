@@ -415,7 +415,7 @@ Then `scripts/check` runs what CI runs: ruff, its formatter, mypy and the tests.
 
 ### Running Home Assistant locally
 
-`scripts/develop` runs a local Home Assistant 2026.11 with the integration from this checkout, three lights of its own
+`scripts/develop` runs a local Home Assistant 2026.12 with the integration from this checkout, three lights of its own
 and a simulated wall switch, so you can work without hardware. It needs `scripts/setup` done.
 
 ```sh
@@ -425,7 +425,7 @@ scripts/develop press      # one press of the simulated wall switch (press 3: th
 ```
 
 - The first run makes `.dev/venv` with uv: the Home Assistant release that `requirements_test.txt` pins, and the
-  packages it would otherwise install at its first start (`requirements_dev.txt`), most of all its 117 MB frontend.
+  packages it would otherwise install at its first start (`requirements_dev.txt`), most of all its 119 MB frontend.
   After that, Home Assistant starts in a few seconds and installs nothing. Ctrl+C stops it.
 - Open http://127.0.0.1:8123 and create a throwaway user. The integration is under Settings → Devices & services →
   *Add integration* → sonoff2hue: select *Submit*, and *Add switch* opens.

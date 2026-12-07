@@ -78,6 +78,7 @@ filterwarnings = [
   # Home Assistant's own code and the third-party code its test plugin loads.
   "ignore:'asyncio.iscoroutinefunction' is deprecated:DeprecationWarning:backoff",
   "ignore:Inheritance class HomeAssistantApplication from web.Application is discouraged:DeprecationWarning",
+  "ignore::aiohttp.web_exceptions.NotAppKeyWarning:homeassistant.components.http",
 ]
 pythonpath = ["."]
 testpaths = ["tests"]
