@@ -1737,6 +1737,18 @@ GitHub, the release notes, the contributors blog and PyPI:
     requirements files, `homeassistant/`, `script/` and `packages/hassfest/`), in an environment of its own with
     core's `requirements.txt` without pymicro-vad, pyspeex-noise and PyTurboJPEG, and `packages/hassfest`:
     `python -m script.hassfest --action validate --integration-path custom_components/sonoff2hue`. There is no Docker.
+- 2026-12-07, on the macOS machine, for decision 41:
+  - **A range that changes `requirements_test.txt`:** `test-each-commit.sh` runs every commit with one interpreter, so
+    such a range is tested in two parts. The commits before the change run with an environment of the old pins, such
+    as the main checkout's `.venv`. The rest run with the new, such as a worktree's own `.venv`, which `scripts/setup`
+    makes there. Each part's `PYTHON` names the wrapper that runs mypy for Linux.
+  - **hassfest 2026.12.0** runs as 2026.11.3 did, with `tqdm` added to its environment for its `requirements` plugin,
+    so that all 25 plugins run, as in its image. Core's `requirements.txt` is filtered inside the checkout, as its
+    `-c homeassistant/package_constraints.txt` is relative.
+  - **Live checks on the user's Home Assistant OS:** the Terminal & SSH app has jq and curl but neither sqlite3 nor
+    Python. `apk add sqlite` gives it sqlite3 until the app restarts. `sqlite3 -readonly` on the recorder's database
+    then reads the entities' states with their attributes (`states`, `states_meta`, `state_attributes`), without an
+    API token.
 
 ## Verification log
 
@@ -3044,6 +3056,51 @@ GitHub, the release notes, the contributors blog and PyPI:
   - **The pull request:** the owner reviewed the diff and a drafted description, then opened it from GitHub's form,
     with the commit message's body as its description. It closes #712, and its *Test* run waits for a maintainer's
     approval.
+- 2026-12-07: Home Assistant 2026.12 (decision 41), on the branch `ha-2026.12`, checked locally, as GitHub Actions
+  isn't to be relied on.
+  - **The pins:** `scripts/check` passed on 2026.12.0 with 666 tests, the test of `requirements_dev.txt`'s pins among
+    them. `scripts/develop setup` made `.dev/venv` with 2026.12.0 and the five new pins. Started on its own on a spare
+    port, the development Home Assistant installed nothing and initialized in 0.81 s, with only the known errors of
+    ffmpeg, libturbojpeg and `assist_pipeline`. `tools/develop` wrote the http integration's store at its new minor
+    version, 2, with its new setting, as it reads both from Home Assistant.
+  - **The tests:** 670, of which 4 new: *Button pressed* with the switch's device, an area and *Press* as the target,
+    once per press and never for *Test toggle*, and never with 2 presses. Mistakes that they catch, each made in the
+    code and then undone:
+    - *Press* back to `press`: all 4 new cases failed;
+    - *Test toggle* without an entity category: the device and area cases failed, with *Test toggle*'s run;
+    - a text of the integration's own for `single_press`: the translation test failed.
+
+    The automation integration writes its blueprints into the `hass` fixture's configuration folder, so
+    `test_event.py` gives each test a folder of its own, as `test_develop.py` does.
+  - **End to end:** `scripts/e2e` passed all 122 checks, 5 of them new, in 23.6 and 20.9 s, with 2.4 and 2.3 s for
+    Home Assistant's first start. Before the new check, it passed its 117 in 27.8 and 20.4 s; the first run after
+    `.dev/venv` was made took 9.7 s for that start. The same mistakes, made in the code and then undone, each failed
+    the new check:
+    - *Press* back to `press`: no run of *Button pressed*, and *Press*'s event type in the entities' checks;
+    - *Test toggle* without an entity category: its two runs, between those of the two presses.
+  - **Per commit:** `check-commits.sh` passed for the 6 commits. `test-each-commit.sh` passed the first, which records
+    the decision, on the 2026.11.3 environment that its pins name (666 tests), and the other five on 2026.12.0 (666,
+    666, 670, 670 and 670 tests).
+  - **hassfest 2026.12.0,** run locally from core's tag with all 25 of its plugins: one integration, none invalid, no
+    warnings. On a copy with an unknown `connectivity` value, it warned.
+  - **The HACS action's checks,** read by hand, as there is no Docker: the repository isn't archived and has a
+    description, issues, the Apache-2.0 license and 15 topics; `hacs.json` has `name` and `homeassistant` only, the
+    latter a valid CalVer; the manifest has every key that the action asks for, the categories as before and
+    `connectivity` `network`, a known value; `brand/icon.png` and `README.md` exist.
+  - **README:** its 21 labels in italics on the changed lines are in `en.json`, frontend 20261125.4 or core's strings
+    of `button` and `event`. A throwaway test set up the three automations of *Presses in automations*, read from their
+    YAML blocks, next to the switch Hall: one press ran each once. GitHub's markdown API rendered it with 25 headings,
+    8 code blocks and no stray markup.
+  - **Live,** on the user's Home Assistant OS (Core 2026.12.0, frontend 20261125.4):
+    - **Deployed** by hand over SSH, as before. The installed folder, the 34 files of `v2.0.0` by SHA-256, was saved
+      off the host. The branch's 34 files were staged outside `custom_components`, checked by SHA-256 against git, and
+      swapped in. `ha core check` passed, and `ha core restart` took 26 s. The build had everything of 3.0.0 but the
+      release's version.
+    - **After the restart:** the entry was loaded with its 4 switches, and *Status* was *Running*, "4 wall switches
+      toggle 17 lights.", without problems. Every switch was *Online*. Each *Press* kept its last event, with `press`
+      and its seq, so there was no false press. *Last action* was unknown, as each setup starts the status tracker
+      afresh. There was no repair, and the log had only Home Assistant's notice about custom integrations.
+    - **Real presses:** the owner wasn't available for them.
 
 ## Status
 
@@ -3104,7 +3161,8 @@ GitHub, the release notes, the contributors blog and PyPI:
   rename in the Hue app and the room or zone offer
 - [ ] Home Assistant 2026.12 (decision 41, which takes up decision 35's part 2): the pins at 2026.12.0, the minimum
   2026.12, and *Press*'s `single_press` for *Button pressed*, released by hand as 3.0.0; then the pins at 2026.12.1
-  once it is on PyPI
+  once it is on PyPI. Done on the branch `ha-2026.12`, checked locally and deployed on the user's Home Assistant OS
+  (Verification log); the merge and the release wait for the owner's yes
 - [x] A late switch is asked directly at its address (decision 39), as the user chose on 2026-11-26. `main` at 887c859
   runs on the user's Home Assistant OS, where the switch that misses the group's traffic was asked directly once, in
   the minutes past the hour, and stayed *Online* (Verification log)
