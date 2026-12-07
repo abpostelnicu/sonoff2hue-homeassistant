@@ -207,8 +207,8 @@ sonoff2hue's service:
 
 Each switch's device:
 
-- *Press*: an event entity that fires at each press that sonoff2hue acts on, with the announcement's *Sequence
-  number*.
+- *Press*: an event entity that fires at each press that sonoff2hue acts on, with Home Assistant's event type *Single
+  press* and the announcement's *Sequence number*.
 - *Last action*: what came of the last press: *Turned on*, *Turned off*, *Failed* or *Dropped*, the newer of the last
   toggle and the last error. Its attributes are the *Time*; for a toggle, how many lights *Changed*, were *Unchanged* or
   *Failed*, and the *Elapsed (ms)*; the *Message* of a failure; and the lights that the switch *Toggles*, by their
@@ -229,8 +229,26 @@ and automations.
 
 ## Presses in automations
 
-To do something on a press, an automation can trigger on the switch's *Press*: in the automation editor, with the
-trigger *Event received*, the switch's *Press* entity and the event type *Press*. In YAML, for a switch named Hall:
+To do something on a press, an automation can use Home Assistant's trigger *Button pressed*, which works the same for
+the buttons and wall switches of every brand. In the automation editor, select *Add trigger*, choose the switch's
+device, its area or its *Press* entity under *By target*, then *Button pressed*. Leave *Number of presses* at *Single
+press*: sonoff2hue can't tell a double press. On a device or an area, the trigger takes the switch's *Press*, but not
+*Test toggle*, which is a configuration entity. In YAML, for a switch named Hall:
+
+```yaml
+triggers:
+  - trigger: button.pressed
+    target:
+      entity_id: event.hall_press
+actions:
+  - action: switch.toggle
+    target:
+      entity_id: switch.porch_light
+```
+
+The trigger *Event received* works too, with the switch's *Press* entity and the event type *Single press*,
+`single_press` in YAML. Before sonoff2hue 3.0, the event type was *Press*, `press`: an automation that names it needs
+`single_press` instead.
 
 ```yaml
 triggers:
@@ -239,7 +257,7 @@ triggers:
       entity_id: event.hall_press
     options:
       event_type:
-        - press
+        - single_press
 actions:
   - action: switch.toggle
     target:
@@ -293,13 +311,13 @@ sonoff2hue reports these in Settings → System → Repairs:
 ## Activity, log and diagnostics
 
 **Activity.** Home Assistant's Activity panel, the logbook, shows the changes of sonoff2hue's entities, and each
-device's page shows those of its own. Each press shows as the switch's *Press*, and what came of it as the switch's
-*Last action*: *Turned on*, *Turned off*, *Failed* or *Dropped*. The logbook lists *Last action* only when its state
-changes, so a press with the same outcome as the one before shows as *Press* alone. Changes of *Online* and *Status*
-show too, and so do the lights' own changes, with the switch's *Press* as their cause, or *Test toggle* for its
-toggles. The details are in the entities' attributes: each press's *Sequence number* in *Press*, and the last outcome's
-time, counts and message in *Last action*. Home Assistant's log and the diagnostics' activity have a line for each press
-and each toggle, once the info lines are on.
+device's page shows those of its own. Each press shows as the switch's *Press*, with *Single press*, and what came of
+it as the switch's *Last action*: *Turned on*, *Turned off*, *Failed* or *Dropped*. The logbook lists *Last action*
+only when its state changes, so a press with the same outcome as the one before shows as *Press* alone. Changes of
+*Online* and *Status* show too, and so do the lights' own changes, with the switch's *Press* as their cause, or *Test
+toggle* for its toggles. The details are in the entities' attributes: each press's *Sequence number* in *Press*, and
+the last outcome's time, counts and message in *Last action*. Home Assistant's log and the diagnostics' activity have
+a line for each press and each toggle, once the info lines are on.
 
 **Log.** Home Assistant's log, in Settings → System → Logs, shows sonoff2hue's warnings and errors. Its other lines,
 such as each press, each toggle and each ignored relay or setting change, are info and debug lines, which Home
@@ -382,10 +400,19 @@ ids and addresses, and your lights: look through it before you share it.
 - **The lights toggle when you change something in the eWeLink app.** Add the switch's device key.
 - ***Add switch* says "The sonoff2hue integration isn't loaded".** Reload the integration from the ⋮ menu of the
   sonoff2hue entry, then try again.
+- **An automation doesn't run on a press.**
+  - With *Button pressed*: check that its *Number of presses* is *Single press*, as a switch has no other. On a device
+    or an area, the trigger leaves out a hidden or disabled *Press*; on the *Press* entity itself, it doesn't.
+  - With *Event received*: the event type is *Single press*, `single_press`, since sonoff2hue 3.0, not *Press*.
+  - *Press* fires only for the presses that sonoff2hue acts on, while *Status* is *Running*.
+- **To see at a glance how sonoff2hue is doing,** select *Health* in the ⋮ menu of the sonoff2hue entry: whether it
+  runs, how many of its entities are available, its open repairs, and its errors and warnings in the recent log.
 
 ## Limitations
 
-- Single, double and long presses can't be told apart: that information only goes to the eWeLink cloud.
+- Single, double and long presses can't be told apart: that information only goes to the eWeLink cloud. Every press is
+  a *Single press*, so *Button pressed* with more than one press, *Button held* and *Button hold ended* never fire for
+  a switch, and *Button is being held* is never true.
 - A press while sonoff2hue starts, after a change of its switches, or while the network reconnects only sets the
   baseline.
 - A press that waited more than 5 seconds for the one before it is dropped, not replayed later.
