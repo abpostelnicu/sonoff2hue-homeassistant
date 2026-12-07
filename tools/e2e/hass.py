@@ -56,6 +56,11 @@ class WebSocket:
         """Subscribes to the events of a type: ``handler`` gets each event, in the order Home Assistant fired them."""
         await self._send({"type": "subscribe_events", "event_type": event_type}, handler)
 
+    async def subscribe_trigger(self, trigger: dict[str, Any], handler: Callable[[dict[str, Any]], None]) -> None:
+        """Subscribes to a trigger, which Home Assistant runs as an automation's: ``handler`` gets each run, with its
+        ``variables`` and ``context``, in the order Home Assistant ran them."""
+        await self._send({"type": "subscribe_trigger", "trigger": trigger}, handler)
+
     async def close(self) -> None:
         await self._connection.close()
         await self._reader

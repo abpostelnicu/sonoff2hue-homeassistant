@@ -78,3 +78,22 @@ class Events:
         while not condition(self.received):
             self._changed.clear()
             await self._changed.wait()
+
+
+class Runs:
+    """The runs of a trigger that a subscription brought, in the order Home Assistant ran it: each run's ``trigger``
+    variables, such as its ``entity_id`` and ``to_state``."""
+
+    def __init__(self) -> None:
+        self.received: list[dict[str, Any]] = []
+        self._changed = asyncio.Event()
+
+    def add(self, run: dict[str, Any]) -> None:
+        self.received.append(run["variables"]["trigger"])
+        self._changed.set()
+
+    async def wait(self, condition: Callable[[list[dict[str, Any]]], bool]) -> None:
+        """Waits until ``condition`` holds for the runs received."""
+        while not condition(self.received):
+            self._changed.clear()
+            await self._changed.wait()

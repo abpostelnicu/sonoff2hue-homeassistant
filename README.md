@@ -479,9 +479,11 @@ scripts/e2e
   press of the simulated switch identifies, with two of the lights.
 - It presses the switch twice and checks the lights' states, the integration's `sonoff2hue_press` and
   `sonoff2hue_toggle` events, its status in its diagnostics, its entities *Status*, *Last action* and *Press*, and its
-  log. Then, through the entity registry's API, as Home Assistant's UI does, it gives one light another entity id and
-  disables the other: the switch must follow the new entity id without starting again, and leave the disabled light out
-  with a repair. It restarts Home Assistant: the switch's last `seq` again must be no press, and the next one a press.
+  log. Home Assistant's trigger *Button pressed* on the switch's device must run once for each press, and not for
+  *Test toggle*, which toggles the lights twice between the presses. Then, through the entity registry's API, as Home
+  Assistant's UI does, it gives one light another entity id and disables the other: the switch must follow the new
+  entity id without starting again, and leave the disabled light out with a repair. It restarts Home Assistant: the
+  switch's last `seq` again must be no press, and the next one a press.
 - Last, with Home Assistant stopped, it turns the stored configuration into sonoff2hue 1.x's, starts Home Assistant
   again, and checks the migration: the entry and its switch, the service device and its entities, *Reachable* gone,
   and the repair *Choose the lights of … again*. It fixes the repair as a user does, through the repair and *Edit

@@ -1,7 +1,7 @@
 """The end-to-end test's steps: Home Assistant and the integration set up as a user sets them up, a switch added for
-two of the development configuration's lights, presses, one light given a new entity id and the other disabled, a
-restart and a press after it; then sonoff2hue 1.x's configuration, which the next start migrates, and its repair, which
-gives the switch its lights again."""
+two of the development configuration's lights, presses, which Home Assistant's trigger Button pressed follows, and Test
+toggle, one light given a new entity id and the other disabled, a restart and a press after it; then sonoff2hue 1.x's
+configuration, which the next start migrates, and its repair, which gives the switch its lights again."""
 
 import asyncio
 from collections.abc import Callable, Mapping, Sequence
@@ -55,7 +55,7 @@ from . import (
     storage,
     within,
 )
-from .checks import Checks, Event, Events
+from .checks import Checks, Event, Events, Runs
 from .devices import SimulatedSwitch
 from .hass import HomeAssistant, WebSocket
 
@@ -378,9 +378,17 @@ class EndToEnd:
     async def _press_twice(self, websocket: WebSocket) -> None:
         """Two presses: the first after the switch's state, as adding the switch restarted the switches with a new
         runner, for which the switch's last seq, 2, is its state, a baseline. The first press turns both lights on, the
-        second turns them off; the third light, which no switch has, stays off."""
+        second turns them off; the third light, which no switch has, stays off.
+
+        Home Assistant's trigger Button pressed on the switch's device runs once for each press, on Press with its
+        ``single_press`` and the press's seq (decision 41). Between the presses, Test toggle turns the lights off and
+        on again. A configuration entity isn't one of the device's buttons, so the trigger doesn't run for it, which
+        the order of the runs shows without a wait: a run for Test toggle would come before the second press's."""
         checks = self.checks
         started = time.monotonic()
+        runs = Runs()
+        device_id = await self._switch_device(websocket)
+        await websocket.subscribe_trigger({"trigger": "button.pressed", "target": {"device_id": device_id}}, runs.add)
         checks.step(f"Press the wall switch: {DEVICE_ID} announces seq 2 again, its state, then 3")
         await self._expect_toggle(
             websocket,
@@ -389,6 +397,14 @@ class EndToEnd:
             targets=[HALLWAY, LIVING_ROOM],
             lights={HALLWAY: "on", LIVING_ROOM: "on", PORCH: "off"},
         )
+        checks.step("Toggle the switch's lights twice with its Test toggle, which isn't a press")
+        test_toggle = self._entity_ids.get("test_toggle")
+        for state in ("off", "on"):
+            await websocket.command(
+                {"type": "call_service", "domain": "button", "service": "press", "target": {"entity_id": test_toggle}}
+            )
+            lights = {HALLWAY: state, LIVING_ROOM: state, PORCH: "off"}
+            await self._check_lights(lights, f"Test toggle ({test_toggle}) turned {HALLWAY}, {LIVING_ROOM} {state}")
         checks.step("Press it again: seq 4")
         await self._expect_toggle(
             websocket,
@@ -397,7 +413,17 @@ class EndToEnd:
             targets=[HALLWAY, LIVING_ROOM],
             lights={HALLWAY: "off", LIVING_ROOM: "off", PORCH: "off"},
         )
-        checks.timed("two presses", started)
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(EVENTS_TIMEOUT):
+                await runs.wait(lambda received: any(_pressed(run)[2] == 4 for run in received))
+        press = self._entity_ids.get("press")
+        checks.expect_equal(
+            "Button pressed on the switch's device ran once for each press, on Press with single_press and the "
+            "press's seq, and not for Test toggle",
+            [(press, "single_press", 3), (press, "single_press", 4)],
+            [_pressed(run) for run in runs.received],
+        )
+        checks.timed("two presses and Test toggle twice", started)
         await self._expect_logged(
             RESTARTING,
             LISTENING,
@@ -405,9 +431,20 @@ class EndToEnd:
             f"{DISPLAY_NAME}: online at {SWITCH_ADDRESS} (seq 2;",
             f"{DISPLAY_NAME}: wall switch operated (seq 3).",
             f"{DISPLAY_NAME}: turned ON {HALLWAY}, {LIVING_ROOM} in ",
+            f"{DISPLAY_NAME}: test from Home Assistant turned OFF {HALLWAY}, {LIVING_ROOM}.",
+            f"{DISPLAY_NAME}: test from Home Assistant turned ON {HALLWAY}, {LIVING_ROOM}.",
             f"{DISPLAY_NAME}: wall switch operated (seq 4).",
             f"{DISPLAY_NAME}: turned OFF {HALLWAY}, {LIVING_ROOM} in ",
         )
+
+    async def _switch_device(self, websocket: WebSocket) -> str:
+        """The id of the switch's device in Home Assistant's device registry."""
+        devices: list[dict[str, Any]] = await websocket.command({"type": "config/device_registry/list"})
+        found = [device["id"] for device in devices if [DOMAIN, DEVICE_ID] in device["identifiers"]]
+        if len(found) != 1:
+            raise StepError(f"Home Assistant has {len(found)} devices of the switch {DEVICE_ID}, where it has one.")
+        device_id: str = found[0]
+        return device_id
 
     async def _rename_light(self, websocket: WebSocket) -> None:
         """Gives the switch's first light a new entity id, as the entity's settings in Home Assistant's UI do. The
@@ -1154,6 +1191,12 @@ async def _subscribe(websocket: WebSocket) -> Events:
 def _flow_changed(flow_id: str, after: int) -> Callable[[list[Event]], bool]:
     """Whether Home Assistant announced a change of the flow after the first ``after`` announcements."""
     return lambda events: any(event.data.get("flow_id") == flow_id for event in events[after:])
+
+
+def _pressed(run: dict[str, Any]) -> tuple[object, object, object]:
+    """A run of Button pressed: the entity that ran it, and that entity's event type and seq."""
+    attributes = (run.get("to_state") or {}).get("attributes") or {}
+    return run.get("entity_id"), attributes.get("event_type"), attributes.get("seq")
 
 
 def _toggled(events: list[Event], seq: int) -> bool:
