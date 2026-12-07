@@ -15,14 +15,14 @@ such as 192.0.2.10.
 
 ## Project
 
-`sonoff2hue-homeassistant` is a Home Assistant custom integration, domain `sonoff2hue`, for Home Assistant 2026.11 and
-later. When a wall switch wired to a Sonoff MINIR4M in detached relay mode is operated, it toggles the lights mapped to
-that MINIR4M: Home Assistant's light entities, such as the Philips Hue lights, rooms and zones of Home Assistant's Hue
-integration. It listens passively, with an mDNS socket of its own, for the MINIR4M's eWeLink LAN mDNS broadcasts, and
-switches the lights with Home Assistant's actions `light.turn_on` and `light.turn_off`, so the Hue integration switches
-the Hue lights (decision 40). Home Assistant's own UI sets it up and shows what it does: a setup flow, a subentry per
-switch, devices and entities, repairs, the logbook and diagnostics. A config entry of sonoff2hue 1.x, which paired the
-Hue bridge itself, migrates to version 2 (`migration.py`).
+`sonoff2hue-homeassistant` is a Home Assistant custom integration, domain `sonoff2hue`, for Home Assistant 2026.12 and
+later (decision 41). When a wall switch wired to a Sonoff MINIR4M in detached relay mode is operated, it toggles the
+lights mapped to that MINIR4M: Home Assistant's light entities, such as the Philips Hue lights, rooms and zones of Home
+Assistant's Hue integration. It listens passively, with an mDNS socket of its own, for the MINIR4M's eWeLink LAN mDNS
+broadcasts, and switches the lights with Home Assistant's actions `light.turn_on` and `light.turn_off`, so the Hue
+integration switches the Hue lights (decision 40). Home Assistant's own UI sets it up and shows what it does: a setup
+flow, a subentry per switch, devices and entities, repairs, the logbook and diagnostics. A config entry of sonoff2hue
+1.x, which paired the Hue bridge itself, migrates to version 2 (`migration.py`).
 
 It stands alone (decision 30). Python's standard library and the libraries that Home Assistant ships decide edge cases,
 and the product rules (Behavior) are its own specification. The mDNS layer is the exception: it keeps exactly its

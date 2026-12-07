@@ -51,7 +51,7 @@ ask which eWeLink devices are on the LAN.
 
 ## Requirements
 
-- Home Assistant 2026.11 or later: Home Assistant OS, Container or Core.
+- Home Assistant 2026.12 or later: Home Assistant OS, Container or Core.
 - Home Assistant on the same subnet as the MINIR4Ms, because mDNS doesn't cross subnets: not on a guest network or
   another VLAN. sonoff2hue listens on all of the host's network interfaces that have an IPv4 address, whatever Home
   Assistant's network settings say.
