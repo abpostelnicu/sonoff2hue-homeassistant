@@ -79,6 +79,17 @@ how the Hue integration's library handles its connections (Research findings). T
 to post (home-assistant-libs/aiohue#712), and for a pull request that fixes it, which the owner reviewed and opened
 (home-assistant-libs/aiohue#713).
 
+On 2026-12-06 the user asked how to upgrade sonoff2hue to benefit from Home Assistant 2026.12. The user's choices,
+made with the plan that day (decision 41):
+
+- *Press* reports Home Assistant's standard event type `single_press`, shown with Home Assistant's own text, "Single
+  press", so that the switches work with the trigger *Button pressed*;
+- the minimum becomes Home Assistant 2026.12;
+- the tests and the development environment pin 2026.12.0 now, and 2026.12.1 once it is out;
+- the Hue toggle after a pause is measured again once the user's Home Assistant runs 2026.12.1, which has aiohue
+  4.9.3 with the fix of aiohue#713;
+- the result is released by hand after the live test, as 3.0.0.
+
 ## How to work in this repository
 
 - Run `scripts/setup` once. It uses uv to create `.venv` with Python 3.14 and the pinned tools of
@@ -1516,6 +1527,80 @@ Home Assistant through its MCP server:
 
   Otherwise it asks every 48 hours for a repository added from its link, and every 6 hours for the catalog's.
 
+Home Assistant 2026.12, for decision 41, checked on 2026-12-06 in the installed 2026.12.0, its frontend 20261125.4 on
+GitHub, the release notes, the contributors blog and PyPI:
+
+- **Releases.** `homeassistant` and `pytest-homeassistant` 2026.12.0 came out on 2026-12-02, after the betas b0 to b7
+  (without b4). They require Python >= 3.14.2, and keep aiohttp 3.14.5. Its frontend is 20261125.4.
+- **sonoff2hue 2.0.0 on it**, in a throwaway environment with `pytest-homeassistant==2026.12.0` and the other pins of
+  `requirements_test.txt`:
+  - mypy for Linux found nothing;
+  - 665 tests passed, all but the test of `requirements_dev.txt`'s pins, which were still 2026.11.3's;
+  - in the 8,451 log records of the run, Home Assistant's own loggers reported nothing about sonoff2hue: no
+    deprecation, and no "Detected that custom integration";
+  - the only new warnings were aiohttp's `NotAppKeyWarning`, raised by Home Assistant's own `components/http`
+    (`server.py`, `auth.py`, `const.py`). 2026.11.3 doesn't raise them, with the same aiohttp.
+- **Deprecations of 2026.12** that sonoff2hue doesn't use:
+  - a `DeviceInfo` used like a dict, until 2027.12: `entity.py` builds its device infos with keywords and reads none;
+  - the device info constants of `homeassistant.const`, until 2027.12;
+  - `UNDEFINED` and `UndefinedType`, in favor of `Undefined`;
+  - the button event types `multi_press_ongoing` and `multi_press_end`, and `ATTR_MULTI_PRESS_COUNT`, until 2027.5.0.
+- **The button triggers** (`components/button/trigger.py`, with their texts in `components/button/strings.json`):
+  - *Button pressed* (`button.pressed`) watches buttons, button helpers, and event entities of the device class
+    `button`. With *Number of presses* (`press_count`) at 1, *Single press*, the default, it fires on the first of
+    `single_press`, `press_end` and `press_start` that an event entity declares in `event_types`, and only on that
+    type. Above 1, it fires only on `multi_press` with that `press_count`. An event entity that declares none of them
+    never fires it, and the trigger reports `entity_event_types_not_supported`.
+  - *Button held* (`button.held`) needs `long_press_start` or `long_press_end`. *Button hold ended*
+    (`button.hold_ended`) and the condition *Button is being held* (`button.is_being_held`) need both.
+  - None of them needs Labs. The WebSocket command `subscribe_trigger` runs a trigger as an automation would.
+- **Standard button event types** (the contributors blog of 2026-11-09, and the event entity's documentation):
+  - `ButtonEventType` has `press_start`, `press_end`, `long_press_start` and `long_press_end`, and since 2026.12
+    `single_press` and `multi_press`.
+  - A device that reports one event per press maps it by what that event is. One "reported as a completed press,
+    like after a debounce or through a cloud service, it is `SINGLE_PRESS`. When in doubt, use `SINGLE_PRESS`."
+  - Only a type whose meaning holds for every event fired under it goes in `event_types`. Non-standard types may stay
+    next to the standard ones.
+  - 2026.12's backward-incompatible changes moved ISY994's buttons from `press_end` to `single_press`.
+- **Targets** (`helpers/target.py`): a device, area or floor, and a label of devices or areas, takes only their primary
+  entities, which are neither hidden nor have an entity category. An entity named directly is always taken. So a
+  trigger on a switch's device takes its *Press*, and not *Test toggle*, a configuration entity.
+- **The event entity** (`components/event/entity.py`): `_trigger_event` refuses a type that isn't in `event_types`
+  (`ValueError`). After a restart, the entity restores its last event's type and attributes as they were, without
+  checking them against `event_types`.
+- **The texts of event types** (the frontend's `computeAttributeValueDisplay`, in
+  `src/common/entity/compute_attribute_display.ts`). For each value, the frontend takes the first of:
+  - the entity's own text,
+    `component.<platform>.entity.event.<translation key>.state_attributes.event_type.state.<type>`;
+  - a member's text;
+  - the device class's text, `component.event.entity_component.button.state_attributes.event_type.state.<type>`
+    ("Single press", "Press end" and so on, in the user's language);
+  - the value itself.
+
+  The logbook writes an event entity's change with the same function, and writes "Event detected" only for an event
+  without a type. So an integration that leaves out the text of a standard type gets Home Assistant's.
+- **Health.** Each config entry's ⋮ menu has *Health*. It shows whether the entry runs, how many of its entities are
+  available, its open repairs, its errors and warnings in the recent log, and how long it took to set up.
+- **The Marketplace** (the contributors blog of 2026-12-01 and 2026-12-03):
+  - Core takes no new integrations; they go to the Marketplace.
+  - Its catalog now reads a custom integration's `connectivity`, and the Marketplace filters on it. `network` is a
+    valid value ("Local network"). hassfest warns about an unknown value, and the HACS action fails on it.
+- **The multicast plugin** (the contributors blog of 2026-11-17): Supervisor 2026.12 no longer installs it on new
+  installations, 2027.02 disables it everywhere, and a later release removes it. sonoff2hue's socket hears the LAN on
+  the host's own interfaces and takes no address from the plugin's copies (decision 19), so it needs no change; without
+  the plugin, the copies on `hassio` stop.
+- **Development** (decision 18): 2026.12.0 sets up one more default integration, `timer_list`, which has no
+  requirements. Five of the 12 pins of `requirements_dev.txt` change: aiohasupervisor 0.11.0, hassil 3.13.1,
+  home-assistant-frontend 20261125.4, home-assistant-intents 2026.12.1 and infrared-protocols 10.8.0.
+- **aiohue 4.9.3** (2026-12-02, 23:38 UTC) has the fix of aiohue#713, which closed #712, and aiohue#711, which orders a
+  room's or zone's lights by its children. sonoff2hue's room or zone offer compares the lights as sets, so the order
+  changes nothing. Home Assistant 2026.12.0 pins aiohue 4.9.2. *Bump aiohue to 4.9.3*, home-assistant/core#196233, was
+  merged on 2026-12-03 for 2026.12.1, and is in that release's pull request, home-assistant/core#196730, which was
+  still open on 2026-12-06.
+- **The user's Home Assistant OS** ran Core 2026.12.0, Supervisor 2026.12.0 and frontend 20261125.4 on 2026-12-06. It
+  had sonoff2hue 2.0.0 loaded with its 4 switches, no repair, and no warning of sonoff2hue in its log but Home
+  Assistant's notice about custom integrations.
+
 ## Decisions
 
 | # | Decision | Why |
@@ -1560,6 +1645,7 @@ Home Assistant through its MCP server:
 | 38 | **The Release agent and `/release`** (the user's request of 2026-11-26: an agent that handles new releases, started with `/release` and a version, which also works on its own on GitHub). **The procedure** is one Agent Skill, `.github/skills/release/SKILL.md` (`name: release`, an `argument-hint`, and `disable-model-invocation: true`, so that it runs only when asked): `/release X.Y.Z`, `/release patch`, `minor` or `major`, or `/release` alone, each with an optional `--dry-run`, and `/release check X.Y.Z`, in VS Code's chat and in Copilot CLI. **The agent** is `.github/agents/release.agent.md`, *Release* (`disable-model-invocation: true`, all tools), which reads the skill and follows it: in VS Code's agent picker, with `--agent release` or `/agent` in Copilot CLI, and on GitHub as Copilot cloud agent, from the Agents tab of github.com or GitHub Mobile, an issue assigned to Copilot, or `gh agent-task create "/release X.Y.Z" --custom-agent release`. **The steps:** read the released versions and main's state; refuse a main whose *CI* or *Validate* failed; choose the version (exact, patch, minor or major, or proposed by what users of the previous release must do, can use or get fixed), higher than every released version and without a tag; collect the changes since the previous release; write the users' notes, `.github/release-notes/vX.Y.Z.md` (decision 37); open the pull request "Release X.Y.Z", whose one commit, `Release X.Y.Z`, raises the manifest's version and adds the notes, and nothing else. Locally, after the checks and the owner's yes, it merges by fast-forwarding main, follows *CI*, *Tag the release* and *Release*, checks the Release (its name, notes, immutability, Latest, tag, attestation and source archive) and records it in a pull request of its own, `Record release X.Y.Z`, with a Verification log entry and a Status item. On GitHub it stops at the draft pull request, which the owner approves, marks ready and merges with *Squash and merge*, which publishes the release (decision 37); `/release check X.Y.Z` then checks and records it, with the GitHub MCP server's tools where gh's token can't read the Releases, and names the checks that couldn't run. **On GitHub,** as its first dry run showed (Verification log), the agent lists the Releases with the GitHub MCP server's `list_releases`, as gh's token there gets HTTP 403, leaves out the one test of the mDNS socket that times out there, as multicast doesn't get through, and changes the pull request only with its progress reports, leaving its title to Copilot and the owner: a tool call that the session's safety review doesn't approve waits for the owner in the session's conversation. **A dry run** stops at a draft pull request "Release X.Y.Z (dry run)", which adds only the notes, in a commit `Draft the notes of release X.Y.Z`, and is closed unmerged. **The cloud agent's environment:** `.github/workflows/copilot-setup-steps.yml`, whose job `copilot-setup-steps` installs uv 0.13.7 and the tools of `scripts/setup`, as CI does, before a session on GitHub Actions starts, so that the agent can run `scripts/check`; it also runs on demand and when the file changes, and no ruleset requires it | The user asked for an agent that `/release` and a version start, and that also works remotely, on its own, on GitHub. A prompt file would have made `/release` only in VS Code's Local harness, which is deprecated and goes in February 2027; a skill is the slash command of VS Code's Copilot harness and of Copilot CLI. A custom agent is what Copilot cloud agent can be started with, from the web, a phone, an issue or gh, with no secret and no machine of the owner's. The procedure lives in the skill alone, which the agent reads, so that the two never differ. The cloud agent pushes only its own branch and can't merge or tag, and Actions' runs on its pull requests wait for the owner's approval unless a repository setting skips that: the owner's merge is the gate of a release that can't be undone, and decision 37 publishes it. *Squash and merge* makes the cloud agent's commits, among them its empty "Initial plan", the single commit that *Tag the release* tags. A release pull request of two files shows the owner exactly what is released, and the record follows the publication, which can fail or wait for *CI*. A dry run that leaves the version as it is releases nothing even if it is merged by mistake: *Tag the release* finds no notes for main's version. Cloud sessions ask the user about the tool calls that their safety review doesn't approve, which no file of the repository can change, so the procedure keeps to the calls that need no approval. A `/release` comment on an issue was left out: GitHub Agentic Workflows' `slash_command` trigger, and a workflow that assigns Copilot through the API, need a personal access token as a secret, as an App's installation token is refused |
 | 39 | **Ask a late switch directly** (the user's choice of 2026-11-26, after the proposal in Research findings). **The mDNS layer** gains one kind of query: `MdnsListener.query_directly(name, record_type, address)` sends the same query's bytes once by unicast to `address`, port 5353, from the socket's port, a direct unicast query (RFC 6762, section 5.5), through the transport's new `send_to`. Nothing else in the layer changes: its recorded cases and existing tests stay as they were, and new tests cover the addition. **The LAN monitor**, at each 30-s look (decision 36), also sends that query for `_ewelink._tcp.local` to each configured switch that is late (heard before, last heard more than 2 min 30 s ago, still online), at the address that the LAN registry last knew for it. It logs "…: not heard for more than 150 s; asking it directly at …." at debug level. A late switch without a known address is asked by multicast only, a device that no switch maps is never asked directly, and a switch that has gone offline isn't either, as it is no longer late | One of the user's MINIR4Ms misses the group's traffic for 5 to 14 minutes about once an hour, but still receives unicast, and on 2026-11-26 it answered a direct query from port 5353 by multicast, which the integration's socket heard (Research findings). The multicast catch-up queries can't reach it then. A query to its address can, at the moments that the catch-up queries already pick, so it stays *Online*, answering every 3 minutes, at no cost while the switches answer. Only the mapped switches, whose *Online* is shown, and only while they are late, so the LAN sees at most one unicast datagram per late switch every 30 s. The PTR query that the switches already answer, from port 5353, gets the MINIR4M's answer by multicast, which the socket bound to the group (decision 19) receives; on Linux that socket can send unicast, as the route gives it a source address. A device that answered such a query by unicast would go unheard by that socket, the price of decision 19 |
 | 40 | **Home Assistant's lights instead of the Hue bridge** (the user's choice of 2026-11-27, after the measurement), as 2.0.0. **What:** sonoff2hue no longer pairs a Hue bridge or connects to one. A switch toggles Home Assistant's light entities, any light, the Hue integration's lights, rooms and zones among them, with Home Assistant's actions `light.turn_on` and `light.turn_off` (`blocking=True`), one call per light, so the Hue integration switches the Hue lights. **The toggle** (`engine/lights.py`: the `Toggler`, on a `LightControl` that the Home Assistant layer's `HassLights` implements): if any available light is on, all go off, else all on; a light already in that state is skipped, an unavailable one counts as failed ("it is unavailable"), and the others are switched side by side, each within 5 s ("it didn't answer within 5 s"), a failure keeping the action's message. The actions carry the press's context (`PRESS_CONTEXT`, a `ContextVar` that the runtime sets as the press is reported, and that the press's toggle task copies), as do the bus events and *Press*'s state, so the logbook gives a light's change the switch's Press as its cause; *Test toggle*'s actions carry its press's context. The runner keeps the presses, the baselines, the 5 s drop, the order of presses per switch and the outcome's counts; the keep-alive, the bridge's reachability and the rejected key go. **Configuration:** `EngineConfig` holds the switches only, and a switch's `targets` are its lights: entity registry ids, which follow a light to a new entity id, or entity ids for lights that the registry doesn't have. The switch dialog picks them with Home Assistant's entity picker (an `EntitySelector` of the domain `light`, several at once). **Missing lights:** a light that is removed or disabled is missing; the switch toggles the others, the status counts what is missing ("2 wall switches toggle 5 lights; 1 is missing."), and a fixable repair per switch, `missing_targets_<device id>`, opens *Edit switch* (`repairs.py`: the switch's reconfigure flow as the `next_flow`). The supervisor resolves the lights again whenever the entity registry creates, removes, renames, enables or disables a light (`async_track_targets`, `Supervisor.targets_changed`), without restarting the runner. A switch with no light at all, as the migration can leave one, isn't a configuration problem either (`validate_for_run`): it runs, and each of its presses fails with `NO_TARGETS`, while the other switches toggle theirs. **Room or zone:** with 2 or more single lights, the dialog offers the Hue integration's room or zone (`is_hue_group`) whose `entity_id` attribute is exactly those lights, a room before a zone; creating a zone on the bridge goes, as no action of Home Assistant creates one. **Setup:** one confirmation, after which *Add switch* opens as the next flow (`next_flow`, as ntfy's setup does); there is no reconfigure, reauthentication or import, and no secret but the device keys. **Devices and entities:** the "Hue bridge" device becomes a service, "sonoff2hue", identified by the entry id, with Status, whose states are `not_configured`, `invalid_config`, `running` and `error`, and eWeLink devices seen; Reachable goes. **Migration** to config entry version 2 (`migration.py`): each switch's `lights` and `groups` become entity registry ids of the Hue integration's lights, rooms and zones, through the Hue id that the remembered store (decision 32) last found for the entry, or the entry itself when it is such an id: a light's id names the `hue` light entity with that unique id, and a room's or zone's id its device, `("hue", <id>)`, and that device's grouped light. Without an id, a name maps only when exactly one light, or one room or zone, has it, without regard to case. What is left stays in the switch as `unmigrated`, with a fixable repair, `unmigrated_<device id>`, until the switch is saved again. The entry's data and unique id are cleared, the application key and the pin with them; the store is deleted; the bridge's device and its entities' unique ids move to the entry id, so the entities keep their entity ids; and Reachable is removed. A version newer than 2 is refused, so that an older sonoff2hue can't run a migrated entry. **Superseded:** the Goal's "Hue controlled directly" and its import; decisions 4, 11, 12 and 33; and the parts of decisions 5, 14, 18, 20 to 28, 30, 32 and 34 about the bridge, pairing, discovery, the bridge's address, the names and the picker, the remembered store, the bridge's device and Reachable, creating a zone, the fake bridge and the import. The mDNS part of Hue discovery (`_discover_mdns`) and its tests go with the discovery; the rest of the mDNS layer and its recorded cases, which hold no Hue packet, stay as they are | The user chose it on 2026-11-27, after the measurement had missed the go rule that the plan set, a toggle after idle within about 100 ms of the direct connection's: through the Hue integration, a room after idle took 193 ms against 59 ms, though 10 lights took 344 ms against 452 to 549 ms (Research findings). The cause is the Hue integration's library, whose connections close after 15 s idle while its keep-alive runs every 60 s; the issue for aiohue (home-assistant-libs/aiohue#712) and its fix (home-assistant-libs/aiohue#713) propose a longer idle timeout, which would bring a press near the warm 29 ms. In return, the bridge is paired once, by the Hue integration, which also handles a new key, a new address and renames; lights are chosen with Home Assistant's own picker, with areas and search, and can be any light; sonoff2hue keeps no Hue secrets; thousands of lines of code, tests and tools go; and sonoff2hue builds on core's Hue integration instead of overlapping it. One call per light gives each light its own outcome and 5 s limit, where one action for all would report only its first failure, and an unavailable light counts as failed, where Home Assistant's actions skip it without a word. The press's context ties each light's change to its press in the logbook, which the direct connection couldn't do. Registry ids keep a switch's lights through a rename. The catalog lists 1.x already, so its users' entries migrate: exactly where the store knows a Hue id, by name only when the name is unambiguous, as a Hue device can have two lights of its name, and with a repair for the rest |
+| 41 | **Home Assistant 2026.12** (the user's choices of 2026-12-06), as 3.0.0. **Press:** a switch's *Press* reports Home Assistant's standard button event type `single_press` (`ButtonEventType.SINGLE_PRESS`), with the press's `seq`, in place of the integration's own `press`. So the trigger *Button pressed* fires on it, with the switch's device, an area or *Press* itself as the target. `en.json` has no text of its own for `single_press`, so Home Assistant shows its own, "Single press", in the user's language. It keeps the text of `press`, "Press", for the events from before the update: the last event that *Press* restores after the update, until its next press, and the logbook's older entries. *Test toggle* stays a configuration entity, so a trigger on the switch's device or area doesn't fire for it. The bus events `sonoff2hue_press` and `sonoff2hue_toggle` stay as they are. **The minimum** is Home Assistant 2026.12 (`hacs.json` `homeassistant` 2026.12.0). **The pins:** `requirements_test.txt` pins `pytest-homeassistant` 2026.12.0, and `requirements_dev.txt` its five new pins; 2026.12.1 follows once it is on PyPI. As the minimum is the pinned release, decision 35's part 2 needs no job for the minimum, and the ruleset stays as it is. `pyproject.toml` ignores the `NotAppKeyWarning` that Home Assistant's own `http` code raises. **Validated** locally, as GitHub Actions isn't relied on, and live on the user's Home Assistant OS, then released by hand. **The Hue toggle after a pause** is measured again once the user's Home Assistant runs 2026.12.1, with aiohue 4.9.3. **Supersedes** decision 1's minimum, the event type `press` of decisions 25 and 27, and the plan of decision 35's part 2 | *Button pressed* in Home Assistant 2026.12 works the same for every brand, on a switch's device or area, but only on the standard types (Research findings). Home Assistant's rule for a press that is reported once it is complete, as a MINIR4M announces a new `seq`, is `single_press`. sonoff2hue can't tell a double, long or held press, which only the eWeLink cloud hears, so it declares no other type: *Number of presses* above one, *Button held* and *Button hold ended* never fire for it. Home Assistant's own text is translated, where sonoff2hue's is English only. The new type is what makes the trigger work, and it changes what automations that filter on `press` see, so it takes a major version. Raising the minimum takes one too, and goes in the same release; it lets the tests pin the release that users run, and users on 2026.11 keep 2.0.0. The user left the standard type out on 2026-11-26, before 2026.12 shipped the trigger, and chose it on 2026-12-06 |
 
 ## Record keeping
 
@@ -1616,6 +1702,18 @@ Home Assistant through its MCP server:
   - validation, locally, as GitHub Actions isn't to be used;
   - the live test on the user's Home Assistant OS;
   - release 2.0.0 by hand.
+- The plan of decision 41 was approved on 2026-12-06, in session d15da68d, after the user asked how to upgrade
+  sonoff2hue to benefit from Home Assistant 2026.12. Its steps:
+  - record the decision;
+  - test and develop against 2026.12.0;
+  - require 2026.12;
+  - report presses as `single_press`, with tests of *Button pressed*;
+  - check it end to end;
+  - the README;
+  - validation, locally;
+  - the live test on the user's Home Assistant OS;
+  - merge, and release 3.0.0 by hand;
+  - once 2026.12.1 is out, pin it, and measure the Hue toggle after a pause again.
 
 ## Environment observations
 
@@ -3002,8 +3100,9 @@ Home Assistant through its MCP server:
 - [x] Live test of decisions 32 to 36 on the user's Home Assistant OS: `main` at cb4e0fc runs there, checked without
   the multicast plugin too, and with real presses on 2026-11-26 (Verification log); the user chose to leave out the
   rename in the Hue app and the room or zone offer
-- [ ] Home Assistant 2026.12 (decision 35, part 2): once 2026.12.0 is on PyPI, the pins at it and a required job for
-  the 2026.11.3 minimum; the user chose on 2026-11-26 to wait for the release rather than prepare it against a beta
+- [ ] Home Assistant 2026.12 (decision 41, which takes up decision 35's part 2): the pins at 2026.12.0, the minimum
+  2026.12, and *Press*'s `single_press` for *Button pressed*, released by hand as 3.0.0; then the pins at 2026.12.1
+  once it is on PyPI
 - [x] A late switch is asked directly at its address (decision 39), as the user chose on 2026-11-26. `main` at 887c859
   runs on the user's Home Assistant OS, where the switch that misses the group's traffic was asked directly once, in
   the minutes past the hour, and stayed *Online* (Verification log)
@@ -3018,5 +3117,6 @@ Home Assistant through its MCP server:
 - [ ] The Hue integration's idle connections (decision 40): home-assistant-libs/aiohue#712, filed on 2026-11-27 at the
   owner's request, and its fix, home-assistant-libs/aiohue#713, which the owner reviewed and opened the same day. The
   fix keeps aiohue's pooled connections for 90 s, longer than its 60 s keep-alive, so a press after a pause would
-  reuse a warm connection, near the warm 29 ms. Waiting for aiohue's maintainers, then for a Home Assistant release
-  that pins the fix (Verification log)
+  reuse a warm connection, near the warm 29 ms. aiohue's maintainers merged it on 2026-12-02 into aiohue 4.9.3, which
+  Home Assistant 2026.12.1 pins (home-assistant/core#196233). Waiting for 2026.12.1 on the user's Home Assistant, then
+  measuring again (decision 41)
