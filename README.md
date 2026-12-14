@@ -40,7 +40,8 @@ ask which eWeLink devices are on the LAN.
 
 - A new `seq` is a press, unless the relay or a setting changed. Telling those apart needs the switch's device key.
 - Repeated announcements are ignored. When a switch restarts or rejoins Wi-Fi, its next announcement only sets a new
-  baseline.
+  baseline, and for 30 seconds a new `seq` isn't a press either: a MINIR4M announces its state again a few seconds
+  after it rejoins.
 - On a press, sonoff2hue looks at the states of the switch's lights in Home Assistant, and turns them all on or all off
   with Home Assistant's actions `light.turn_on` and `light.turn_off`: one call per light, all at the same time, each
   within 5 seconds. A light that is already so is left alone, and one that is unavailable counts as failed.
@@ -374,12 +375,20 @@ ids and addresses, and your lights: look through it before you share it.
   network, look for a group rekey interval (GTK rekeying) to lengthen or turn off, or a multicast-to-unicast option
   (multicast enhancement) to turn on. A press right after sonoff2hue starts, in such a time, only sets the switch's
   baseline.
+- **The lights toggle with nobody at the switch, for example at night.** A MINIR4M that rejoins its Wi-Fi, when it
+  restarts or its access point drops it for a moment, announces its state as it rejoins, then again a few seconds later
+  with a new `seq`. Without the device key, that second announcement looks like a press. So sonoff2hue ignores a
+  switch's new announcements for 30 seconds after it rejoins. With debug logging on, the log says "…: ignored, state
+  update after (re)joining the network (seq …)." If the lights still toggle at such times, check whether the access
+  points restart or reprovision then, for example for a nightly channel optimization or scheduled firmware updates, and
+  move or turn that off.
 - **Presses don't toggle the lights.**
   - Check that the MINIR4M is in detached relay mode. With the device key, a press that toggles the relay is ignored as
     a relay change, and a repair says that the switch isn't detached.
   - Check that the presses arrive: the switch's *Online* has the time of the *Last press* that the LAN heard. With
     debug logging on, the log names each new announcement of a mapped switch and what sonoff2hue made of it: online,
-    wall switch operated, or ignored as a relay change, a settings change or a restart.
+    wall switch operated, or ignored as a relay change, a settings change, a restart, or a state update after the
+    switch (re)joined the network.
   - Check sonoff2hue's *Status*. It runs the switches only while it is *Running*, and its *Message*, its *Problems* and
     Repairs say why it isn't. *Press* fires for each press that it acts on, and *Last action* says what came of it.
   - Check Repairs for *Some lights of … are missing* and *Choose the lights of … again*: the switch toggles only the
@@ -415,6 +424,7 @@ ids and addresses, and your lights: look through it before you share it.
   a switch, and *Button is being held* is never true.
 - A press while sonoff2hue starts, after a change of its switches, or while the network reconnects only sets the
   baseline.
+- A press in the 30 seconds after a switch rejoins its Wi-Fi is ignored, as the switch announces its state again then.
 - A press that waited more than 5 seconds for the one before it is dropped, not replayed later.
 - The lights switch as fast as their integration switches them. The Hue integration keeps a connection to the bridge
   open for 15 seconds after each request. Measured on one Hue Bridge v2: a room switched in about 30 ms within those 15
