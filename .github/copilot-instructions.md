@@ -3186,6 +3186,49 @@ and the registries, read through the WebSocket API (`history/history_during_peri
     2.0.0, and the integrated browser wasn't signed in to Home Assistant. Until the owner installs it, the user's Home
     Assistant runs the build of the live test: 3.0.0's code, with the version 2.0.0 in its manifest, which the
     Marketplace records as `v2.0.0`.
+- 2026-12-14: the phantom presses after a Wi-Fi rejoin (decision 42), found, fixed on the branch `rejoin-window`,
+  checked locally, and deployed by hand. GitHub Actions isn't relied on.
+  - **The investigation,** read-only, on the user's Home Assistant OS: the history of the switches' *Press*, *Last
+    action* and *Online*, of their lights, of SonoffLAN's *action* sensors, and of the access points' state and firmware
+    entities, over 10 days, through the WebSocket API; the core's journal over SSH. What it found is in Research
+    findings.
+  - **The tests,** 6 new cases:
+    - in `test_press.py`, the window's edges: 8 s and exactly 30 s after the probe inside it; 30 s and 1 µs, and a clock
+      1 s back, outside. Also a window for the device that probed alone, one seen for the first time at its probe
+      included;
+    - in `test_runner.py`, the night's broadcasts without a device key, which report and toggle nothing, then a press
+      after the window, which toggles.
+
+    The runner's log test has the new line. The runner tests that pressed at the moment of a probe now press after the
+    window.
+  - **Mistakes that the tests catch,** each made in a copy of `press.py`, which was then restored:
+    - no window: 5 tests failed;
+    - no lower bound: 1;
+    - no window for a device seen first at its probe: 1;
+    - a window that excludes its 30th second: 1.
+  - **Checks:**
+    - `scripts/check`, with mypy for Linux: 676 tests passed and 3 skipped (the Linux-only socket tests), with the
+      release tests' 236 checks;
+    - `check-commits.sh` and `test-each-commit.sh` for each commit;
+    - `scripts/e2e`: all 122 checks, in 34 s.
+  - **Deployed** by hand over SSH, while holding the write lock that the user's other Home Assistant tools share:
+    - the installed folder, 3.0.0's files with Home Assistant's compiled ones, was saved off the host;
+    - the branch's 34 files were staged outside `custom_components` and compared with git by SHA-256;
+    - the folders were swapped, `ha core check` passed, and `ha core restart` took 30 s.
+  - **After the restart:** the entry was loaded, and *Status* read "4 wall switches toggle 17 lights." without
+    problems. No *Press* fired, and the deployed files were the branch's by SHA-256.
+  - **Two switches unheard after the restart:** they answered no query for 6 minutes, and the runner warned "Not seen on
+    the LAN yet: …" every 30 s, while the other two answered at once.
+    - From another host on the LAN, each answered a unicast query from port 5353 at once, by multicast: their *Online*
+      came back with the same `seq`, and no press.
+    - A multicast query from that host, 7 minutes after the restart, got an answer from only one of the four switches.
+      One of the two that had answered sonoff2hue's queries at the restart didn't answer it.
+    - So at least two switches missed the group's traffic for those 6 minutes. Before the restart they were *Online*,
+      heard within the last 5 minutes, by the group's queries or by decision 39's direct ones. After a restart,
+      sonoff2hue doesn't know their addresses yet, so it asks them by multicast only, and a switch that misses the
+      group's traffic stays unheard until it hears it again.
+  - **Left:** the live test at the access points' next nightly reprovision. Then a pull request, a merge and a release,
+    which the user left for after it.
 
 ## Status
 
@@ -3271,5 +3314,11 @@ and the registries, read through the WebSocket API (`history/history_during_peri
   `single_press` from 8 Dec on. On 2026-12-14 the Marketplace's record named `v3.0.0`, every file was the tag's by
   SHA-256, and SonoffLAN confirmed those presses (Research findings, decision 42)
 - [ ] A switch's new state in the 30 s after it rejoins isn't a press (decision 42), after phantom presses at night when
-  the Wi-Fi access points reprovisioned: the window and its tests, the README, checks locally, a deploy by hand to the
-  user's Home Assistant OS, and the live test at the access points' next nightly reprovision; then a merge and a release
+  the Wi-Fi access points reprovisioned: the window and its tests, the README, and checks locally, on the branch
+  `rejoin-window`; deployed by hand to the user's Home Assistant OS on 2026-12-14 (Verification log). Left: the live
+  test at the access points' next nightly reprovision, where *Online*'s `seq` should move with no *Press*; then a merge
+  and a release
+- [ ] After a restart, a switch that misses the group's traffic stays unheard, and *Offline*, until it hears the group
+  again: sonoff2hue knows no address to ask it at, as decision 39 asks only switches heard since the start. Found on
+  2026-12-14 (Verification log); a fix, such as asking at the last address that the switch had before the restart,
+  waits for the user's decision
