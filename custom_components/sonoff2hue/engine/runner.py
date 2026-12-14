@@ -223,6 +223,8 @@ class Runner:
                     _LOGGER.info("%s: ignored, settings changed (%s).", name, tracked.event.detail)
                 case SwitchEventKind.SEQUENCE_RESET:
                     _LOGGER.info("%s: ignored, device restarted (%s).", name, tracked.event.detail)
+                case SwitchEventKind.REJOIN_UPDATE:
+                    _LOGGER.info("%s: ignored, state update after (re)joining the network (seq %s).", name, seq)
                 case SwitchEventKind.DUPLICATE:
                     _LOGGER.log(TRACE, "%s: duplicate broadcast (seq %s).", name, seq)
 

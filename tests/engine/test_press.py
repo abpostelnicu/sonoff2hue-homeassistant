@@ -1,6 +1,6 @@
 """Tests of press detection: the decisions on a device's broadcasts, the tracker of every device, and summaries."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import json
 from typing import Any
 
@@ -10,6 +10,7 @@ from custom_components.sonoff2hue.engine import ewelink
 from custom_components.sonoff2hue.engine.config import EngineConfig, SwitchSettings
 from custom_components.sonoff2hue.engine.ewelink import EwelinkAnnouncement
 from custom_components.sonoff2hue.engine.press import (
+    REJOIN_WINDOW,
     PressDetector,
     SwitchEventKind,
     SwitchTracker,
@@ -312,6 +313,50 @@ def test_tracker_probe_from_rebooted_device_rebaselines() -> None:
     assert after_reboot.events[0].event.kind == Kind.BASELINE
     assert tracker.has_seen(DEVICE)
     assert tracker.has_seen("1000ABCDEF")
+
+
+@pytest.mark.parametrize(
+    ("after_probe", "kind"),
+    [
+        (timedelta(seconds=8), Kind.REJOIN_UPDATE),
+        (REJOIN_WINDOW, Kind.REJOIN_UPDATE),
+        (REJOIN_WINDOW + timedelta(microseconds=1), Kind.PRESS),
+        (-timedelta(seconds=1), Kind.PRESS),  # the clock went back since the probe
+    ],
+)
+def test_the_state_a_switch_publishes_again_after_rejoining_is_no_press(after_probe: timedelta, kind: Kind) -> None:
+    """A MINIR4M that its access point drops for a moment probes as it rejoins, announces seq N+1, and seq N+2 a few
+    seconds later, without a press (decision 42)."""
+    tracker = SwitchTracker(EngineConfig())
+    probed_at = datetime(2026, 12, 14, 1, 3, 15, tzinfo=UTC)
+
+    def broadcast(seq: int, at: datetime) -> Kind:
+        data = announcement(DEVICE, seq, f"data{seq}", f"iv{seq}")
+        (tracked,) = tracker.process(to_packet(data, received_at=at)).events
+        return tracked.event.kind
+
+    assert broadcast(187, probed_at - timedelta(minutes=2)) == Kind.BASELINE
+    tracker.process(to_packet(probe(DEVICE), received_at=probed_at))
+    assert broadcast(188, probed_at + timedelta(seconds=1)) == Kind.BASELINE
+    assert broadcast(189, probed_at + after_probe) == kind
+    assert broadcast(190, probed_at + REJOIN_WINDOW + timedelta(seconds=1)) == Kind.PRESS
+
+
+def test_only_the_device_that_probed_gets_a_window_also_one_seen_for_the_first_time() -> None:
+    tracker = SwitchTracker(EngineConfig())
+    probed_at = datetime(2026, 12, 14, 1, 3, 15, tzinfo=UTC)
+    other = "1000999999"
+
+    def broadcast(device_id: str, seq: int, seconds: float) -> Kind:
+        data = announcement(device_id, seq, f"data{seq}", f"iv{seq}")
+        (tracked,) = tracker.process(to_packet(data, received_at=probed_at + timedelta(seconds=seconds))).events
+        return tracked.event.kind
+
+    assert broadcast(other, 5, -60) == Kind.BASELINE
+    tracker.process(to_packet(probe(DEVICE), received_at=probed_at))  # the switch booted; the tracker never saw it
+    assert broadcast(DEVICE, 1, 1) == Kind.BASELINE
+    assert broadcast(other, 6, 2) == Kind.PRESS
+    assert broadcast(DEVICE, 2, 3) == Kind.REJOIN_UPDATE
 
 
 def test_tracker_decrypts_with_configured_key_and_filters_relay_changes() -> None:

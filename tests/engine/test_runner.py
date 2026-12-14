@@ -16,6 +16,7 @@ from custom_components.sonoff2hue.engine.config import EngineConfig, SwitchSetti
 from custom_components.sonoff2hue.engine.dns import DnsRecordType, build_query
 from custom_components.sonoff2hue.engine.lights import LightError, ToggleResult
 from custom_components.sonoff2hue.engine.mdns import MdnsListener, MdnsPacket
+from custom_components.sonoff2hue.engine.press import REJOIN_WINDOW
 from custom_components.sonoff2hue.engine.runner import Runner, RunnerObserver, SwitchBinding
 
 from .fakes import FakeNetwork, FakeTransport, VirtualTime, until
@@ -28,6 +29,8 @@ DEVICE_KEY = "qa-only-device-key"
 ADDRESS = "192.0.2.5"
 OTHER_ADDRESS = "192.0.2.6"
 NOW = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
+AFTER_REJOIN = NOW + REJOIN_WINDOW + timedelta(seconds=1)
+"""Past the window after a probe at :data:`NOW`, in which a new state isn't a press (decision 42)."""
 QUERY = build_query("_ewelink._tcp.local", DnsRecordType.PTR)
 CEILING = "light.ceiling"
 DESK = "light.desk"
@@ -465,11 +468,32 @@ async def test_encrypted_presses_toggle_the_lights_without_false_presses(
     await switch.when_toggles_complete()
     assert lights.calls == first_calls
 
-    switch.handle_packet(encrypted(3, relay="off", led="off", rssi=-50))
+    switch.handle_packet(encrypted(3, relay="off", led="off", rssi=-50, received_at=AFTER_REJOIN))
     await switch.when_toggles_complete()
 
     assert lights.calls == first_calls + [(light, not first_on) for light in initial]
     assert all(on != first_on for on in lights.states.values())
+
+
+async def test_a_switch_that_rejoins_its_wi_fi_toggles_nothing_until_it_is_pressed() -> None:
+    """Without a device key, the state that a switch publishes again a few seconds after it rejoins its Wi-Fi would
+    count as a press, and toggle its lights (decision 42)."""
+    lights = FakeLights({CEILING: False})
+    observer = RecordingObserver()
+    switch = create_runner(lights, observer)
+
+    switch.handle_packet(plain(187))
+    switch.handle_packet(to_packet(probe(DEVICE_ID, ADDRESS), ADDRESS, NOW))
+    switch.handle_packet(plain(188, received_at=NOW + timedelta(seconds=1)))
+    switch.handle_packet(plain(189, received_at=NOW + timedelta(seconds=8)))
+    await switch.when_toggles_complete()
+    assert (observer.events, lights.calls) == ([], [])
+
+    switch.handle_packet(plain(190, received_at=AFTER_REJOIN))
+    await switch.when_toggles_complete()
+
+    assert observer.events == ["press Hall seq=190", "toggled Hall on changed=1 unchanged=0 failed=0"]
+    assert lights.calls == [(CEILING, True)]
 
 
 @pytest.mark.parametrize("first_fails", [False, True])
@@ -601,6 +625,7 @@ async def test_the_runner_logs_what_each_broadcast_means(caplog: pytest.LogCaptu
     switch.handle_packet(to_packet(probe(OTHER_DEVICE_ID, OTHER_ADDRESS), OTHER_ADDRESS, NOW))
     switch.handle_packet(encrypted(2, relay="off", led="off"))
     switch.handle_packet(encrypted(3, relay="off", led="off", rssi=-50))
+    switch.handle_packet(encrypted(4, relay="off", led="off", received_at=AFTER_REJOIN))
     await switch.when_toggles_complete()
     switch.handle_packet(plain(5, OTHER_DEVICE_ID))
     switch.handle_packet(plain(6, OTHER_DEVICE_ID))
@@ -615,7 +640,8 @@ async def test_the_runner_logs_what_each_broadcast_means(caplog: pytest.LogCaptu
         (logging.INFO, f"{name}: ignored, device restarted (seq went from 102 to 1)."),
         (logging.INFO, f"{name} (re)joined the network."),
         (logging.INFO, f"{name}: online at 192.0.2.5 (seq 2; relay0=off relaySeparation=1 rssi=-70)."),
-        (logging.INFO, f"{name}: wall switch operated (seq 3)."),
+        (logging.INFO, f"{name}: ignored, state update after (re)joining the network (seq 3)."),
+        (logging.INFO, f"{name}: wall switch operated (seq 4)."),
         (logging.INFO, f"{name}: turned ON light.ceiling in N ms."),
         (logging.DEBUG, "Ignoring unconfigured eWeLink device 1000999999 at 192.0.2.5."),
     ]

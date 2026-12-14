@@ -6,10 +6,15 @@ every press shows up as a new state broadcast with a higher ``seq`` whose relay 
 settings changes can only be told apart when the payload can be decoded, that is when the device key is configured.
 The params are the values that ``json.loads`` reads, and settings compare with ``==``. Relay states compare without
 regard to case, and numbers such as an outlet's may also be written as text.
+
+A device that rejoins the network, after a reboot or when its Wi-Fi access point drops it, probes for its mDNS names,
+and publishes its state as it rejoins, which only sets a new baseline, and again a few seconds later. Without the device
+key that second state looks exactly like a press, so for 30 s after the probe a new state isn't a press (decision 42).
 """
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from enum import Enum
 import json
 
@@ -36,6 +41,10 @@ _SETTING_KEYS = (
 # The diagnostics that a summary shows after the relays.
 _SUMMARY_KEYS = ("relaySeparation", "swMode", "triggerType", "rssi", "fwVersion")
 
+REJOIN_WINDOW = timedelta(seconds=30)
+"""How long after a device's probe a new state is the state that it publishes again as it reconnects, not a press: a
+MINIR4M publishes it a few seconds after the state that it announces as it rejoins (decision 42)."""
+
 
 class SwitchEventKind(Enum):
     BASELINE = "Baseline"
@@ -50,6 +59,9 @@ class SwitchEventKind(Enum):
     """A device setting changed (LED, power-on state, switch type, detach mode, ...)."""
     SEQUENCE_RESET = "SequenceReset"
     """The sequence number went backwards, typically after a reboot; the state was recorded again."""
+    REJOIN_UPDATE = "RejoinUpdate"
+    """A new state within :data:`REJOIN_WINDOW` after the device (re)joined the network: it publishes its state again
+    as it reconnects, which is recorded and isn't a press."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +79,7 @@ class PressDetector:
         self._last_seq: int | None = None
         self._last_payload: str | None = None
         self._last_params: Params | None = None
+        self._rejoined_at: datetime | None = None
         self.is_detached: bool | None = None
         """``relaySeparation`` from the last decoded payload; ``None`` when unknown."""
 
@@ -81,6 +94,12 @@ class PressDetector:
         self._last_seq = None
         self._last_payload = None
         self._last_params = None
+
+    def rejoined(self, at: datetime) -> None:
+        """The device probed for its names at ``at``, as it (re)joined the network: forgets the baseline, and takes a
+        new state within :data:`REJOIN_WINDOW` after ``at`` as the state that it publishes again, not as a press."""
+        self.reset()
+        self._rejoined_at = at
 
     def process(self, announcement: EwelinkAnnouncement, params: Params | None) -> SwitchEvent:
         if params is not None and (separation := _integer(params.get("relaySeparation"))) is not None:
@@ -118,7 +137,14 @@ class PressDetector:
             if changed:
                 return SwitchEvent(SwitchEventKind.SETTINGS_CHANGED, seq, ", ".join(changed))
 
+        if self._within_rejoin_window(announcement.received_at):
+            return SwitchEvent(SwitchEventKind.REJOIN_UPDATE, seq)
         return SwitchEvent(SwitchEventKind.PRESS, seq)
+
+    def _within_rejoin_window(self, at: datetime) -> bool:
+        """Whether ``at`` is within :data:`REJOIN_WINDOW` after the device's last probe. A clock that went back since
+        the probe doesn't keep the window open."""
+        return self._rejoined_at is not None and timedelta(0) <= at - self._rejoined_at <= REJOIN_WINDOW
 
     def _remember(self, seq: int | None, payload: str, params: Params | None) -> None:
         self._has_baseline = True
@@ -233,11 +259,11 @@ class SwitchTracker:
 
     def process(self, packet: MdnsPacket) -> TrackerUpdate:
         # A device that probes for its name has just booted or rejoined Wi-Fi: its next broadcast must not be mistaken
-        # for a press, even if its sequence number moved on.
+        # for a press, even if its sequence number moved on, and neither must the state that it publishes again as it
+        # reconnects (decision 42). A device seen for the first time gets its window too.
         rejoined = probing_device_ids(packet.message)
         for device_id in rejoined:
-            if (detector := self._detectors.get(device_id.casefold())) is not None:
-                detector.reset()
+            self._detectors.setdefault(device_id.casefold(), PressDetector()).rejoined(packet.received_at)
 
         events: list[TrackedEvent] = []
         for announcement in announcements(packet):
