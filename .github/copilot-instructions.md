@@ -3229,6 +3229,23 @@ and the registries, read through the WebSocket API (`history/history_during_peri
       group's traffic stays unheard until it hears it again.
   - **Left:** the live test at the access points' next nightly reprovision. Then a pull request, a merge and a release,
     which the user left for after it.
+- 2026-12-15: the live test of decision 42 on the user's Home Assistant OS, read through the WebSocket API
+  (`history/history_during_period`), the entry's diagnostics and the core's journal.
+  - **The trigger:** at 03:03:30 local time two of the Wi-Fi access points were *provisioning*, and *connected* again
+    2.5 s later. The third didn't reprovision, and no firmware changed.
+  - **The switches:** all four rejoined. By 03:03:46 each one's `seq` had gone up by two: first the state that it
+    announced as it rejoined, then its second state 3 to 4.5 s later. Their *Online* stayed on.
+  - **No press:** no *Press* fired, no *Last action* changed, and none of the 17 lights changed all night. Apart from
+    those two states, no switch's `seq` has moved since the deploy, and SonoffLAN saw no button event, so nobody pressed
+    a switch. On 3.0.0 each switch's second state would have been a press, and all 17 lights, which were off, would have
+    turned on.
+  - **The rule:** the entry's diagnostics gave each switch's last event in the LAN registry as `RejoinUpdate`, at its
+    second state, and no `last_press_at`.
+  - **The log:** since the restart, no warning or error of sonoff2hue but the runner's "Not seen on the LAN yet: …" in
+    its first 8 minutes. The rule's own line is at info level, which the user's Home Assistant doesn't keep.
+  - **The two switches unheard after the restart** have stayed *Online* since the unicast queries of 2026-12-14.
+  - **Left:** a real press on this build, which nobody has made since the deploy, then a pull request, a merge and a
+    release, which wait for the user.
 
 ## Status
 
@@ -3315,9 +3332,9 @@ and the registries, read through the WebSocket API (`history/history_during_peri
   SHA-256, and SonoffLAN confirmed those presses (Research findings, decision 42)
 - [ ] A switch's new state in the 30 s after it rejoins isn't a press (decision 42), after phantom presses at night when
   the Wi-Fi access points reprovisioned: the window and its tests, the README, and checks locally, on the branch
-  `rejoin-window`; deployed by hand to the user's Home Assistant OS on 2026-12-14 (Verification log). Left: the live
-  test at the access points' next nightly reprovision, where *Online*'s `seq` should move with no *Press*; then a merge
-  and a release
+  `rejoin-window`; deployed by hand to the user's Home Assistant OS on 2026-12-14, and passed its live test at the
+  access points' reprovision on 2026-12-15, when all four switches rejoined and none pressed (Verification log). Left:
+  a real press on this build, then a merge and a release
 - [ ] After a restart, a switch that misses the group's traffic stays unheard, and *Offline*, until it hears the group
   again: sonoff2hue knows no address to ask it at, as decision 39 asks only switches heard since the start. Found on
   2026-12-14 (Verification log); a fix, such as asking at the last address that the switch had before the restart,
