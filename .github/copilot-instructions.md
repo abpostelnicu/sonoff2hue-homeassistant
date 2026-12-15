@@ -3283,6 +3283,13 @@ and the registries, read through the WebSocket API (`history/history_during_peri
   - **The user's Home Assistant** runs 3.0.1's code: its 34 files are the tag's by SHA-256 but `manifest.json`, whose
     version is still 3.0.0, from the deploy by hand. The Marketplace's update to 3.0.1, which changes only that, is left
     to the owner.
+- 2026-12-15: the owner requested the Marketplace update to 3.0.1 and approved a backup and a restart if required.
+  - The Marketplace still offered `v3.0.0`. After the backup finished, `update.install` on `update.sonoff2hue` with
+    `version: v3.0.1` installed the release. All 34 files matched the tag by SHA-256. Only the manifest version changed.
+  - Home Assistant restarted as the Marketplace requested. The restart repair cleared, the update entity reported
+    `v3.0.1` as both installed and latest, and diagnostics confirmed that 3.0.1 was running without problems.
+  - All switches were *Online* and all mapped lights were available. The mappings, each switch's `seq` and last
+    *Press*, and the lights' on/off states matched the checks before the update.
 
 ## Status
 
@@ -3377,5 +3384,4 @@ and the registries, read through the WebSocket API (`history/history_during_peri
   waits for the user's decision
 - [x] Release 3.0.1: the tag `v3.0.1` on ab91a98 and its immutable GitHub Release "sonoff2hue 3.0.1", Latest, made by
   hand (Verification log)
-- [ ] On the user's Home Assistant: the Marketplace's update to 3.0.1, left to the owner. Until then it runs 3.0.1's
-  code with the version 3.0.0 in its manifest (Verification log)
+- [x] Marketplace update to 3.0.1 installed and verified after the restart on 2026-12-15 (Verification log)
