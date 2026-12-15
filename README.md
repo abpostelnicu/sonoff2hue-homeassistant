@@ -377,11 +377,10 @@ ids and addresses, and your lights: look through it before you share it.
   baseline.
 - **The lights toggle with nobody at the switch, for example at night.** A MINIR4M that rejoins its Wi-Fi, when it
   restarts or its access point drops it for a moment, announces its state as it rejoins, then again a few seconds later
-  with a new `seq`. Without the device key, that second announcement looks like a press. So sonoff2hue ignores a
-  switch's new announcements for 30 seconds after it rejoins. With debug logging on, the log says "…: ignored, state
-  update after (re)joining the network (seq …)." If the lights still toggle at such times, check whether the access
-  points restart or reprovision then, for example for a nightly channel optimization or scheduled firmware updates, and
-  move or turn that off.
+  with a new `seq`, which looks like a press. So sonoff2hue ignores a switch's new announcements for 30 seconds after it
+  rejoins. With debug logging on, the log says "…: ignored, state update after (re)joining the network (seq …)." If the
+  lights still toggle at such times, check whether the access points restart or reprovision then, for example for a
+  nightly channel optimization or scheduled firmware updates, and move or turn that off.
 - **Presses don't toggle the lights.**
   - Check that the MINIR4M is in detached relay mode. With the device key, a press that toggles the relay is ignored as
     a relay change, and a repair says that the switch isn't detached.
